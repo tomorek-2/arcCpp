@@ -38,7 +38,7 @@
 
         }
 
-        void i16(int i16){ //i это int, 16 это кол-во бит.
+        void i16(std::int16_t i16){ //i это int, 16 это кол-во бит.
             if(arrayBytes == nullptr || *sizeArray < 2 || *pos > *sizeArray) {
                 return;
 

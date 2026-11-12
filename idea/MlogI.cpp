@@ -88,7 +88,7 @@ static arc::structures::Seq<Instruction*> seq; //Команды.
 static arc::structures::Seq<std::string> seqL;
 static int ipt = 0;
 static  std::string poolString, poolString2, poolString3, poolString4, poolString5;
-static arc::net::Client netClient; //не знаю зачем, но пусть будет.
+static arc::posix::net::Client netClient; //не знаю зачем, но пусть будет.
 static int stepCounter = 0;
 static std::chrono::steady_clock::time_point waitMS; //Я тут подумал, чтобы избежать в главном потоке зависаний, нужно для wait логику как в горутинах (я не знаю что такое горутины).
 static bool isWaitingMLog = false;

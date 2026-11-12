@@ -2,7 +2,6 @@
 #define ARC_STRUCTURES_OBJECTMAP_HPP
 #include <functional>
 #include <span>
-#include "arcCpp/util/Log.hpp"
 #include <type_traits>
 
 namespace arc::structures {
@@ -22,6 +21,7 @@ int lastUse = 0;
             if(key == nullptr) return K{};
             return key[index];
         }
+
         void resize(int size) {
 
 
@@ -197,18 +197,31 @@ i4++;
 
             }
     };
-void clear() {
-//Пусть будет.
-    delete[] key;
-    key = nullptr;
-    delete[] value;
-    value = nullptr;
-    delete[] freeSpace;
-    freeSpace = nullptr;
-    length = 405;
-    lastUse = 0;
-    resize(length);
+        void clearPtr() {
+            key = nullptr;
+            value = nullptr;
+            freeSpace = nullptr;
+            length = 405;
+            lastUse = 0;
+            totalSpace = 0;
+
+
+
+        }
+    void clear() {
+        //Пусть будет.
+        delete[] key;
+        key = nullptr;
+        delete[] value;
+        value = nullptr;
+        delete[] freeSpace;
+        freeSpace = nullptr;
+        length = 405;
+        lastUse = 0;
+        totalSpace = 0;
 }
+//Зона конструкторов.
+ObjectMap() = default;
 ~ObjectMap() {
   delete[] key;
   key = nullptr;
@@ -217,7 +230,17 @@ void clear() {
   delete[] freeSpace;
     freeSpace = nullptr;
 
-};
+    };
+    ObjectMap(ObjectMap&& other) noexcept {
+        this->clear();
+        key = other.key;
+        value = other.value;
+        totalSpace = other.totalSpace;
+        freeSpace = other.freeSpace;
+        length = other.length;
+        other.clearPtr();
+
+        };
 
     };
 }
