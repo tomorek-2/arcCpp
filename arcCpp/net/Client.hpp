@@ -6,6 +6,7 @@
 #include <arpa/inet.h>
 #include <stdexcept>
 #include <functional>
+#include <thread>
 namespace arc::posix::net {
     class Client {
 
@@ -66,6 +67,7 @@ namespace arc::posix::net {
 }
 #include "arcCpp/struct/Seq.hpp"
 #include "arcCpp/util/io/Writes.hpp"
+#include <poll.h>
 namespace arc::net {
     struct Packet {
         uint8_t type = 0;
@@ -91,6 +93,23 @@ namespace arc::net {
                 throw std::runtime_error("Ошибка создания сокета");
                 return;
             }
+            std::thread thread([this](){
+                pollfd pfd;
+                pfd.fd = socketNum;
+                pfd.events = POLLIN;
+                while(true) {
+                    int ret = poll(&pfd, 1, 100);
+                    if(ret > 0 && (pfd.revents & POLLIN)) {
+                        int recvsBytes = ::recv(socketNum, buffer, sizeof(buffer), 0);
+                        if(recvsBytes > 0) {
+                            auto packetWWW = this->readArcNetPacket(buffer);
+                            if (packetWWW.type == 0) {
+                                send(Packet{0, 0}, false);
+                            }
+                        }
+                    }
+                }
+            });
         }
 
         void connect(bool isIPv4) {
@@ -102,11 +121,11 @@ namespace arc::net {
             if(status == -1) throw std::runtime_error("Ошибка подключения к серверу: " + std::to_string(errno));
 
         }
-        void send(Packet packet) {
+        void send(Packet packet, bool sendData) {
             char bufferStack[1024];
             char* ptrBuffer = bufferStack;
             if(socketNum != -1 && socketNum != 0) {
-                if(((packet.length & 0x80) != 0) && (((uint16_t) packet.length + (uint16_t) packet.length2) > sizeof(bufferStack))) {
+                if(((packet.length & 0x80) != 0) && (((uint16_t)((packet.length & 0x80) | (packet.length2 << 7))) > sizeof(bufferStack))) {
                         ptrBuffer = new char[((uint16_t)packet.length + (uint16_t)packet.length2)];
 
 
@@ -117,20 +136,48 @@ namespace arc::net {
                 if((packet.length & 0x80) != 0) {
                     memcpy(ptrBuffer + size, &packet.length2, sizeof(packet.length2)); size += sizeof(packet.length2);
                 }
-                memcpy(ptrBuffer + size, packet.data.items, packet.data.totalSpace); size += packet.data.totalSpace;
+                if(sendData) {
+                    memcpy(ptrBuffer + size, packet.data.items, packet.data.totalSpace);
+                    size += packet.data.totalSpace;
+                }
                 ::send(socketNum, ptrBuffer, size, 0);
                 if (ptrBuffer != bufferStack) {
-                    delete[] ptrBuffer; // Память из кучи очищена!
+                    delete[] ptrBuffer;
                 }
+
             }
         }
 
-        void read(std::function<void(uint8_t*, int)> callback) {
+        void read() {
+            ::read(socketNum, buffer, sizeof(buffer));
 
-            if(socketNum != -1 && socketNum != 0) {
-                int status =  ::recv(socketNum, buffer, sizeof(buffer), 0);
-                callback(buffer, status);
+        }
+        Packet readArcNetPacket(uint8_t* ptrBuffer) {
+            if(ptrBuffer == nullptr) {
+                return Packet{};
             }
+            uint8_t offset = 2;
+            uint16_t type = 0;
+            uint16_t length = 0;
+            type = (uint16_t)(ptrBuffer[0]);
+            Packet packet{(uint8_t)type};
+            if(((ptrBuffer[1] & 0x80) != 0) && (((uint16_t)((ptrBuffer[1] & 0x80) | (ptrBuffer[2] << 7))) > 0)) {
+                 length = ((uint16_t)((ptrBuffer[1] & 0x80) | (ptrBuffer[2] << 7)));
+                packet.length = (uint8_t)(ptrBuffer[1]);
+                packet.length2 = (uint8_t)(ptrBuffer[2]);
+                offset = 3;
+            } else {
+                packet.length = (uint8_t)(ptrBuffer[1]);
+                length = (uint16_t)(ptrBuffer[1]);
+            }
+            if(packet.data.length <= length) {
+                packet.data.createArray(length + 1);
+
+            }
+            if(length < sizeof(*ptrBuffer))
+            memcpy(packet.data.items, ptrBuffer + offset, length);
+            packet.data.totalSpace = length;
+            return packet;
         }
         void disconnect() {
             if (socketNum > 0) {

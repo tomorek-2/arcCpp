@@ -13,6 +13,18 @@ namespace arc {
         static void fire(std::string name);
 static void remove(std::string name);
 static void clear();
+struct Event{
+    u_int16_t type = 0;
+    u_int8_t* data = nullptr;
+
+};
+        struct NetEvent{
+            u_int16_t type = 0;
+            u_int8_t packetType = 0;
+            u_int16_t packetLength = 0;
+            u_int8_t* data = nullptr;
+
+        };
     private:
 
         Events() = delete;

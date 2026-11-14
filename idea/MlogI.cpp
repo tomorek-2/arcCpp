@@ -89,6 +89,7 @@ static arc::structures::Seq<std::string> seqL;
 static int ipt = 0;
 static  std::string poolString, poolString2, poolString3, poolString4, poolString5;
 static arc::posix::net::Client netClient; //не знаю зачем, но пусть будет.
+static arc::net::Client netClientArc;
 static int stepCounter = 0;
 static std::chrono::steady_clock::time_point waitMS; //Я тут подумал, чтобы избежать в главном потоке зависаний, нужно для wait логику как в горутинах (я не знаю что такое горутины).
 static bool isWaitingMLog = false;
@@ -468,7 +469,50 @@ class parser {
                             }
 
                             break;
-                        }
+                        } /*
+                        case calculateHash("arcnet"): {
+                            switch (*instruct->cacheHashCode) {
+                                case calculateHash("connect"): {
+                                    netClientArc.targetIp = *instruct->argument;
+                                    netClientArc.targetPort = stringToInt(*instruct->arg2);
+                                    netClientArc.init();
+                                    netClientArc.connect(false);
+
+
+                                    break;
+                                }
+                                case calculateHash("send"): {
+
+                                    netClientArc.send();
+
+                                    break;
+                                }
+                                case calculateHash("read"): {
+                                    netClientArc.read([&](uint8_t *data, int status){
+                                        if(status == -1) {
+                                            return;
+                                        }
+                                        arc::util::io::Reads readDataW(data, status);
+                                        auto string = readDataW.str(status);
+                                        auto val = doubleMap.get(string);
+                                        auto valw = stringToDouble(string);
+                                        if(valw == 0.0) { val.type = 1; val.str = string; } else {val.type = 0; val.num = valw;}
+                                        doubleMap.put(*instruct->argument, val);
+
+                                    });
+
+                                    break;
+                                }
+                                case calculateHash("disconnect"): {
+                                    netClientArc.disconnect();
+
+
+                                    break;
+                                }
+                            }
+
+                            break;
+                        } */
                     }
                 }
                 }
@@ -656,6 +700,47 @@ class parser {
                              }
                          }
                          break;
+                     }
+                 case calculateHash("arcnet"): {
+                     switch(calculateHashRun(OpType)) {
+                         case calculateHash("connect"): {
+                             auto *instru = helpMetodForCompileFunc(firstArgument);
+                             *instru->command = "net";
+                             *instru->code = "connect";
+                             *instru->cacheHashCommand = calculateHashRun(*instru->command);
+                             *instru->cacheHashCode = calculateHashRun(*instru->code);
+                             seq.add(instru);
+                             break;
+                         }
+                         case calculateHash("send"): {
+                             auto *instru = helpMetodForCompileFunc(firstArgument);
+                             *instru->command = "net";
+                             *instru->code = "send";
+                             *instru->cacheHashCommand = calculateHashRun(*instru->command);
+                             *instru->cacheHashCode = calculateHashRun(*instru->code);
+                             seq.add(instru);
+                             break;
+                         }
+                         case calculateHash("read"): {
+                             auto *instru = helpMetodForCompileFunc(firstArgument);
+                             *instru->command = "net";
+                             *instru->code = "read";
+                             *instru->cacheHashCommand = calculateHashRun(*instru->command);
+                             *instru->cacheHashCode = calculateHashRun(*instru->code);
+                             seq.add(instru);
+                             break;
+                         }
+                         case calculateHash("disconnect"): {
+                             auto *instru = helpMetodForCompileFunc(firstArgument);
+                             *instru->command = "net";
+                             *instru->code = "disconnect";
+                             *instru->cacheHashCommand = calculateHashRun(*instru->command);
+                             *instru->cacheHashCode = calculateHashRun(*instru->code);
+                             seq.add(instru);
+                             break;
+                         }
+                     }
+                     break;
                  }
                  default:
                      arc::util::Log::warn("Неизвестная команда: " + OpType);
