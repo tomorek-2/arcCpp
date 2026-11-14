@@ -469,37 +469,41 @@ class parser {
                             }
 
                             break;
-                        } /*
+                        }
                         case calculateHash("arcnet"): {
                             switch (*instruct->cacheHashCode) {
                                 case calculateHash("connect"): {
                                     netClientArc.targetIp = *instruct->argument;
                                     netClientArc.targetPort = stringToInt(*instruct->arg2);
                                     netClientArc.init();
-                                    netClientArc.connect(false);
+                                    netClientArc.connect();
 
 
                                     break;
                                 }
                                 case calculateHash("send"): {
+                                    auto inputString = *instruct->argument; uint8_t length, length2 = 0;
+                                    if(((inputString.size()) & 0x80) != 0) {
+                                        length = static_cast<uint8_t>(inputString.size());
+                                    } else  length = static_cast<uint8_t>(inputString.size());
 
-                                    netClientArc.send();
+                                    netClientArc.send(arc::net::Packet{
+                                            1,
+                                            length, 0,
+                                            arc::structures::Seq<uint8_t>(inputString.data(), static_cast<int>(inputString.size()))
+                                    }, true);
 
                                     break;
                                 }
                                 case calculateHash("read"): {
-                                    netClientArc.read([&](uint8_t *data, int status){
-                                        if(status == -1) {
-                                            return;
-                                        }
-                                        arc::util::io::Reads readDataW(data, status);
-                                        auto string = readDataW.str(status);
-                                        auto val = doubleMap.get(string);
-                                        auto valw = stringToDouble(string);
-                                        if(valw == 0.0) { val.type = 1; val.str = string; } else {val.type = 0; val.num = valw;}
+                                        auto packet = netClientArc.read();
+                                        auto data = packet.data.items;
+                                        auto status = packet.length;
+                                        Var val;
+                                        if(status >= 8)
+                                        std::memcpy(&val.num, data, 8);
                                         doubleMap.put(*instruct->argument, val);
 
-                                    });
 
                                     break;
                                 }
@@ -512,7 +516,7 @@ class parser {
                             }
 
                             break;
-                        } */
+                        }
                     }
                 }
                 }
@@ -520,6 +524,10 @@ class parser {
             default:
                 arc::util::Log::info("Команда не найдена");
                 break;
+                arc::net::Client clientwww;
+                clientwww.readArcNetPacket(nullptr, 0);
+                clientwww.read(); clientwww.send(arc::net::Packet{}, false);
+
         }
 
         return 0;
@@ -705,7 +713,7 @@ class parser {
                      switch(calculateHashRun(OpType)) {
                          case calculateHash("connect"): {
                              auto *instru = helpMetodForCompileFunc(firstArgument);
-                             *instru->command = "net";
+                             *instru->command = "arcnet";
                              *instru->code = "connect";
                              *instru->cacheHashCommand = calculateHashRun(*instru->command);
                              *instru->cacheHashCode = calculateHashRun(*instru->code);
@@ -714,7 +722,7 @@ class parser {
                          }
                          case calculateHash("send"): {
                              auto *instru = helpMetodForCompileFunc(firstArgument);
-                             *instru->command = "net";
+                             *instru->command = "arcnet";
                              *instru->code = "send";
                              *instru->cacheHashCommand = calculateHashRun(*instru->command);
                              *instru->cacheHashCode = calculateHashRun(*instru->code);
@@ -723,7 +731,7 @@ class parser {
                          }
                          case calculateHash("read"): {
                              auto *instru = helpMetodForCompileFunc(firstArgument);
-                             *instru->command = "net";
+                             *instru->command = "arcnet";
                              *instru->code = "read";
                              *instru->cacheHashCommand = calculateHashRun(*instru->command);
                              *instru->cacheHashCode = calculateHashRun(*instru->code);
@@ -732,7 +740,7 @@ class parser {
                          }
                          case calculateHash("disconnect"): {
                              auto *instru = helpMetodForCompileFunc(firstArgument);
-                             *instru->command = "net";
+                             *instru->command = "arcnet";
                              *instru->code = "disconnect";
                              *instru->cacheHashCommand = calculateHashRun(*instru->command);
                              *instru->cacheHashCode = calculateHashRun(*instru->code);

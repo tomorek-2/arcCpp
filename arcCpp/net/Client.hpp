@@ -68,6 +68,7 @@ namespace arc::posix::net {
 #include "arcCpp/struct/Seq.hpp"
 #include "arcCpp/util/io/Writes.hpp"
 #include <poll.h>
+#include "atomic"
 namespace arc::net {
     struct Packet {
         uint8_t type = 0;
@@ -83,6 +84,7 @@ namespace arc::net {
         sockaddr_in targetAddr{};
         std::string targetIp =  "127.0.0.1";
         uint8_t buffer[4096];
+        std::atomic<bool> isStub = false;
         Client() {
 
 
@@ -102,18 +104,25 @@ namespace arc::net {
                     if(ret > 0 && (pfd.revents & POLLIN)) {
                         int recvsBytes = ::recv(socketNum, buffer, sizeof(buffer), 0);
                         if(recvsBytes > 0) {
-                            auto packetWWW = this->readArcNetPacket(buffer);
+                            auto packetWWW = this->readArcNetPacket(buffer, recvsBytes);
+                            if(isStub == true) {
+                                isStub = false;
+                                continue;
+                            }
                             if (packetWWW.type == 0) {
                                 send(Packet{0, 0}, false);
                             }
+                        } else if(recvsBytes == 0 || recvsBytes == -1) {
+                            break;
                         }
                     }
                 }
             });
+            thread.detach();
         }
 
-        void connect(bool isIPv4) {
-            targetAddr.sin_family = isIPv4 ? AF_INET : AF_INET6;
+        void connect() {
+            targetAddr.sin_family = AF_INET;
             targetAddr.sin_port = htons(targetPort);
 
             inet_pton(AF_INET, targetIp.c_str(), &targetAddr.sin_addr);
@@ -126,7 +135,7 @@ namespace arc::net {
             char* ptrBuffer = bufferStack;
             if(socketNum != -1 && socketNum != 0) {
                 if(((packet.length & 0x80) != 0) && (((uint16_t)((packet.length & 0x80) | (packet.length2 << 7))) > sizeof(bufferStack))) {
-                        ptrBuffer = new char[((uint16_t)packet.length + (uint16_t)packet.length2)];
+                        ptrBuffer = new char[ 3 + ((uint16_t)((packet.length & 0x7F) | (packet.length2 << 7)))];
 
 
                 }
@@ -148,12 +157,13 @@ namespace arc::net {
             }
         }
 
-        void read() {
-            ::read(socketNum, buffer, sizeof(buffer));
-
+        Packet read() {
+            int recvsBytes = ::read(socketNum, buffer, sizeof(buffer));
+            return readArcNetPacket(buffer, recvsBytes);
         }
-        Packet readArcNetPacket(uint8_t* ptrBuffer) {
-            if(ptrBuffer == nullptr) {
+        Packet readArcNetPacket(uint8_t* ptrBuffer, int recvBytes) {
+            if(ptrBuffer == nullptr || recvBytes < 2) {
+                isStub = true;
                 return Packet{};
             }
             uint8_t offset = 2;
@@ -162,8 +172,8 @@ namespace arc::net {
             type = (uint16_t)(ptrBuffer[0]);
             Packet packet{(uint8_t)type};
             if(((ptrBuffer[1] & 0x80) != 0) && (((uint16_t)((ptrBuffer[1] & 0x80) | (ptrBuffer[2] << 7))) > 0)) {
-                 length = ((uint16_t)((ptrBuffer[1] & 0x80) | (ptrBuffer[2] << 7)));
-                packet.length = (uint8_t)(ptrBuffer[1]);
+                 length = ((uint16_t)((ptrBuffer[1] & 0x7F) | (ptrBuffer[2] << 7)));
+                packet.length = (uint8_t)(ptrBuffer[1] & 0x7F);
                 packet.length2 = (uint8_t)(ptrBuffer[2]);
                 offset = 3;
             } else {
@@ -174,7 +184,7 @@ namespace arc::net {
                 packet.data.createArray(length + 1);
 
             }
-            if(length < sizeof(*ptrBuffer))
+            if(length <= recvBytes - offset)
             memcpy(packet.data.items, ptrBuffer + offset, length);
             packet.data.totalSpace = length;
             return packet;

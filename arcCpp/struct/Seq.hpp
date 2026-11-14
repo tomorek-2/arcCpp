@@ -2,6 +2,7 @@
 #define ARC_STRUCTURE_SEQ_HPP
 #include <string>
 #include <stdexcept>
+#include <cstring>
 namespace arc::structures {
 
     template <typename T>
@@ -35,6 +36,19 @@ namespace arc::structures {
                     length = size;
                     createArray(length);
                 } else throw std::invalid_argument("Передано в конструктор seq размер меньше 5");
+            }
+        };
+        Seq(void* data, ssize_t sizeData) {
+            if(items == nullptr) {
+                createArray(length + sizeData);
+               if(length <= (totalSpace + sizeData)) {
+                   createArray(length + sizeData + totalSpace);
+                   std::memcpy(this->items + totalSpace, data, sizeData);
+                   totalSpace += sizeData;
+               } else {
+                   std::memcpy(this->items + totalSpace, data, sizeData);
+                   totalSpace += sizeData;
+               }
             }
         };
         Seq(int size, T item) {
@@ -108,7 +122,19 @@ if(key >= length) return T{};
             delete[] items;
             items = nullptr;
         };
+        Seq(Seq&& other) noexcept {
+            items = other.items;
+            freeSpace = other.freeSpace;
+            freeSpaceI = other.freeSpaceI;
+            totalSpace = other.totalSpace;
+            length = other.length;
 
+            other.items = nullptr;
+            other.freeSpace = nullptr;
+            other.totalSpace = 0;
+            other.freeSpaceI = 0;
+            other.length = 0;
+        };
         void clear() {
             if(items != nullptr) {
                 if constexpr(std::is_pointer_v<T>) {
