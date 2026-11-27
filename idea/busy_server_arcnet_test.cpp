@@ -1,16 +1,15 @@
-//Вайбкод ArcNet Тестовый Сервер
+// ArcNet Тестовый TCP-Сервер для тестирования MindustryClient.cpp
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <charconv>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <arpa/inet.h>
 #include <unistd.h>
 #include "arcCpp/util/Log.hpp"
 
-// ArcNet Тестовый TCP-Сервер
 int main() {
-    int port = 6560;
+    int port = 6571;
     int serverFd = socket(AF_INET, SOCK_STREAM, 0);
     if (serverFd < 0) {
         arc::util::Log::err("Ошибка создания сокета сервера!");
@@ -37,7 +36,7 @@ int main() {
         return 1;
     }
 
-    arc::util::Log::info("<ArcNet Сервер запущен на порту " + std::to_string(port) + ">");
+    arc::util::Log::info("<Тестовый ArcNet/Mindustry Сервер запущен на порту " + std::to_string(port) + ">");
 
     while (true) {
         sockaddr_in clientAddr{};
@@ -49,56 +48,92 @@ int main() {
             continue;
         }
 
-        arc::util::Log::info("Клиент MlogI подключился к ArcNet серверу!");
+        char clientIp[INET_ADDRSTRLEN];
+        inet_ntop(AF_INET, &clientAddr.sin_addr, clientIp, INET_ADDRSTRLEN);
+        arc::util::Log::info("Клиент подключился с IP: " + std::string(clientIp));
 
-        uint8_t buffer[1024] = {0};
-        ssize_t bytesRead = recv(clientFd, buffer, sizeof(buffer), 0);
+        // 1. АВТОМАТИЧЕСКАЯ РЕГИСТРАЦИЯ TCP: Сервер СРАЗУ отправляет RegisterTCP при подключении!
+        // Кадр RegisterTCP: [2B Big-Endian Length = 5] + [1B Type = 1 (RegisterTCP)] + [4B ConnID = 101]
+        uint8_t regTcpPacket[7] = {0};
+        uint16_t regLen = htons(5);
+        uint8_t regType = 1; // FrameworkMessage.RegisterTCP
+        uint32_t connId = htonl(101);
 
-        if (bytesRead > 0) {
-            // 1. Парсим заголовок ArcNet кадра:
-            uint8_t packetType = buffer[0];
-            uint16_t payloadLength = 0;
-            int headerSize = 2;
+        std::memcpy(regTcpPacket, &regLen, 2);
+        regTcpPacket[2] = regType;
+        std::memcpy(regTcpPacket + 3, &connId, 4);
 
-            if ((buffer[1] & 0x80) != 0) {
-                headerSize = 3;
-                payloadLength = (buffer[1] & 0x7F) | (static_cast<uint16_t>(buffer[2]) << 7);
-            } else {
-                payloadLength = buffer[1];
+        send(clientFd, regTcpPacket, 7, 0);
+        arc::util::Log::info("<-- Сервер автоматически отправляет RegisterTCP (ConnID = 101) при подключении!");
+
+        uint8_t buffer[4096] = {0};
+
+        while (true) {
+            ssize_t bytesRead = recv(clientFd, buffer, sizeof(buffer), 0);
+            if (bytesRead <= 0) {
+                arc::util::Log::info("Клиент отключился.");
+                break;
             }
 
-            // 2. Извлекаем строку из полезных данных ArcNet кадра:
-            std::string receivedStr(reinterpret_cast<char*>(buffer + headerSize), payloadLength);
-            arc::util::Log::info("ArcNet Сервер получил запрос: [" + receivedStr + "]");
+            arc::util::Log::info("Получено сырых байт из сокета: " + std::to_string(bytesRead));
 
-            // 3. Конвертируем строку в double через std::from_chars:
-            double number = 0.0;
-            auto [ptr, ec] = std::from_chars(receivedStr.data(), receivedStr.data() + receivedStr.size(), number);
-
-            if (ec != std::errc{}) {
-                number = 0.0; // Если строка не содержала число
+            if (bytesRead < 3) {
+                arc::util::Log::err("Слишком мало байт для заголовка ArcNet кадра!");
+                continue;
             }
 
-            arc::util::Log::info("Распарсено double число: " + std::to_string(number));
+            // 1. Читаем 2 байта длины (Big-Endian):
+            uint16_t rawLen = 0;
+            std::memcpy(&rawLen, buffer, 2);
+            uint16_t payloadLength = ntohs(rawLen);
 
-            // 4. Формируем бинарный ответ в формате ArcNet:
-            // [1B: Type=1] + [1B: VarInt Length=8] + [8B: double number]
-            uint8_t responsePacket[10] = {0};
-            responsePacket[0] = 1; // ArcNet Framework Data Packet ID
-            responsePacket[1] = 8; // Длина 8 байт (размер double)
+            // 2. Читаем 1 байт типа пакета:
+            uint8_t packetType = buffer[2];
+            if (packetType == 0) {
+                continue;
+            }
+            arc::util::Log::info("--> Пакет распарсен:");
+            arc::util::Log::info("    - Заявленная длина полезной нагрузки: " + std::to_string(payloadLength) + " байт");
+            arc::util::Log::info("    - Тип пакета (Packet Type): " + std::to_string((int)packetType));
 
-            // Копируем сырые 8 байт числа double прямо в пакет:
-            std::memcpy(responsePacket + 2, &number, sizeof(double));
+            // Проверяем, сколько байт полезной нагрузки реально пришло:
+            ssize_t actualPayload = bytesRead - 3;
+            arc::util::Log::info("    - Полезная нагрузка (фактически пришло): " + std::to_string(actualPayload) + " байт");
 
-            // 5. Отправляем бинарный ArcNet пакет клиенту MlogI:
-            send(clientFd, responsePacket, sizeof(responsePacket), 0);
-            arc::util::Log::info("ArcNet Сервер отправил 10 бинарных байт (double = " + std::to_string(number) + ")");
+            if (actualPayload > 0) {
+                // Извлекаем ID пакета внутри полезной нагрузки (1-й байт):
+                uint8_t innerPacketId = buffer[3];
+                arc::util::Log::info("    - ID пакета внутри полезной нагрузки (ConnectPacket ID): " + std::to_string((int)innerPacketId));
+
+                // Если это ConnectPacket (ID 2):
+                if (innerPacketId == 2 && actualPayload >= 5) {
+                    uint32_t rawVer = 0;
+                    std::memcpy(&rawVer, buffer + 4, 4);
+                    uint32_t version = ntohl(rawVer);
+                    arc::util::Log::info("    - Версия клиента Mindustry: " + std::to_string(version));
+                }
+            }
+
+            // 3. Отправляем ответный тестовый пакет клиенту (например, тип=1, длина=4):
+            // Кадр: [2B Big-Endian Length = 5] + [1B Type = 1] + [4B Data = Connection ID 101]
+            uint8_t response[8] = {0};
+            uint16_t respLen = htons(5);
+            uint8_t respType = 1; // Ответный пакет типа 1
+            uint32_t connId = htonl(101);
+
+            std::memcpy(response, &respLen, 2);
+            response[2] = respType;
+            std::memcpy(response + 3, &connId, 4);
+
+            send(clientFd, response, 7, 0);
+            arc::util::Log::info("<-- Сервер отправил ответный пакет (Type=1, ConnID=101) клиенту!");
         }
 
         close(clientFd);
-        arc::util::Log::info("Клиент отключен. Ожидание следующего подключения...");
+        arc::util::Log::info("Соединение с клиентом закрыто. Ожидание следующего подключения...");
     }
 
     close(serverFd);
     return 0;
 }
+

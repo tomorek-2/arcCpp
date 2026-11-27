@@ -67,13 +67,14 @@ namespace arc::posix::net {
 }
 #include "arcCpp/struct/Seq.hpp"
 #include "arcCpp/util/io/Writes.hpp"
+#include "arcCpp/Events.hpp"
 #include <poll.h>
 #include "atomic"
 namespace arc::net {
     struct Packet {
         uint8_t type = 0;
-        uint8_t length = 0;
-        uint8_t length2 = 0;
+        uint16_t length = 0;
+        //uint8_t length2 = 0;
         arc::structures::Seq<uint8_t> data{25};
 
     };
@@ -111,6 +112,11 @@ namespace arc::net {
                             }
                             if (packetWWW.type == 0) {
                                 send(Packet{0, 0}, false);
+                            } else {
+                                arc::Events::Event event{packetWWW.type, packetWWW.length};
+                                event.data = std::move(packetWWW.data); event.isEmpty = false;
+                                arc::Events::fire(std::to_string(packetWWW.type) + "Packet", event);
+
                             }
                         } else if(recvsBytes == 0 || recvsBytes == -1) {
                             break;
@@ -130,26 +136,25 @@ namespace arc::net {
             if(status == -1) throw std::runtime_error("Ошибка подключения к серверу: " + std::to_string(errno));
 
         }
-        void send(Packet packet, bool sendData) {
+        void send(const Packet &packet, bool sendData) {
             char bufferStack[1024];
             char* ptrBuffer = bufferStack;
             if(socketNum != -1 && socketNum != 0) {
-                if(((packet.length & 0x80) != 0) && (((uint16_t)((packet.length & 0x80) | (packet.length2 << 7))) > sizeof(bufferStack))) {
-                        ptrBuffer = new char[ 3 + ((uint16_t)((packet.length & 0x7F) | (packet.length2 << 7)))];
 
-
-                }
                 int size = 0;
+                uint16_t netLength = htons(packet.length);
+                memcpy(ptrBuffer + size, &netLength, sizeof(packet.length)); size += sizeof(packet.length);
+                //if((packet.length & 0x80) != 0) {
+                  //  memcpy(ptrBuffer + size, htons(&packet->length2), sizeof(packet.length2)); size += sizeof(packet.length2);
+                //}
+
                 memcpy(ptrBuffer + size, &packet.type, sizeof(packet.type)); size += sizeof(packet.type);
-                memcpy(ptrBuffer + size, &packet.length, sizeof(packet.length)); size += sizeof(packet.length);
-                if((packet.length & 0x80) != 0) {
-                    memcpy(ptrBuffer + size, &packet.length2, sizeof(packet.length2)); size += sizeof(packet.length2);
-                }
-                if(sendData) {
-                    memcpy(ptrBuffer + size, packet.data.items, packet.data.totalSpace);
-                    size += packet.data.totalSpace;
-                }
-                ::send(socketNum, ptrBuffer, size, 0);
+
+
+                        memcpy(ptrBuffer + size, packet.data.items, packet.data.totalSpace);
+                        size += packet.data.totalSpace;
+
+                ::send(socketNum, ptrBuffer, size, MSG_NOSIGNAL);
                 if (ptrBuffer != bufferStack) {
                     delete[] ptrBuffer;
                 }
@@ -169,19 +174,13 @@ namespace arc::net {
             uint8_t offset = 2;
             uint16_t type = 0;
             uint16_t length = 0;
-            type = (uint16_t)(ptrBuffer[0]);
+            type = (uint16_t)(ptrBuffer[2]);
+            memcpy(&type, ptrBuffer, 2);
+             length = ntohs(type);
             Packet packet{(uint8_t)type};
-            if(((ptrBuffer[1] & 0x80) != 0) && (((uint16_t)((ptrBuffer[1] & 0x80) | (ptrBuffer[2] << 7))) > 0)) {
-                 length = ((uint16_t)((ptrBuffer[1] & 0x7F) | (ptrBuffer[2] << 7)));
-                packet.length = (uint8_t)(ptrBuffer[1] & 0x7F);
-                packet.length2 = (uint8_t)(ptrBuffer[2]);
-                offset = 3;
-            } else {
-                packet.length = (uint8_t)(ptrBuffer[1]);
-                length = (uint16_t)(ptrBuffer[1]);
-            }
+             packet.length = length;
             if(packet.data.length <= length) {
-                packet.data.createArray(length + 1);
+                packet.data.createArray(length + 10);
 
             }
             if(length <= recvBytes - offset)

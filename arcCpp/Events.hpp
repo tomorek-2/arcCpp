@@ -4,20 +4,25 @@
 #include <string>
 #include "arcCpp/struct/ObjectMap.hpp"
 #include "arcCpp/struct/Seq.hpp"
+#include "cstdint"
 namespace arc {
     class Events {
 
     public:
+        struct Event{
+            u_int16_t type = 0;
+            int size = 0;
+            arc::structures::Seq<uint8_t> data;
+            bool isEmpty = true;
+        };
       static  void on(const std::function<void()>& callbackF, std::string);
-      static  arc::structures::ObjectMap<std::string, arc::structures::Seq<std::function<void()>>*> eventsMa;
+        static  void on(const std::function<void(const Event&)>& callbackF, std::string);
+      static  arc::structures::ObjectMap<std::string, arc::structures::Seq<std::function<void(const Event&)>>*> eventsMa;
         static void fire(std::string name);
+        static void fire(std::string name, const Event &event);
 static void remove(std::string name);
 static void clear();
-struct Event{
-    u_int16_t type = 0;
-    u_int8_t* data = nullptr;
 
-};
         struct NetEvent{
             u_int16_t type = 0;
             u_int8_t packetType = 0;

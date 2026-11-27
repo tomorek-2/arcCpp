@@ -19,10 +19,24 @@
             }
         }
         void skipByte(int sizeSkip) {
-            if(pos + sizeSkip >= sizeArray) {
+            if(*pos + sizeSkip >= *sizeArray) {
                 return;
 
-            } else pos += sizeSkip;
+            } else *pos += sizeSkip;
+
+
+        }
+        int getOffset() {
+            return *pos;
+        }
+        void l(long i){
+            if(arrayBytes == nullptr || *sizeArray < 8 || *pos > *sizeArray) {
+                return;
+
+            }
+           std::memcpy(arrayBytes + *pos, &i, 8);
+            skipByte(8);
+            return;
 
 
         }
@@ -31,8 +45,19 @@
                 return;
 
             }
-           std::memcpy(arrayBytes + *pos, &i, 4);
+            std::memcpy(arrayBytes + *pos, &i, 4);
             skipByte(4);
+            return;
+
+
+        }
+        void ui8(uint8_t i){
+            if(arrayBytes == nullptr || *sizeArray < 1 || *pos > *sizeArray) {
+                return;
+
+            }
+            std::memcpy(arrayBytes + *pos, &i, 1);
+            skipByte(1);
             return;
 
 
@@ -58,7 +83,7 @@
 
             }
             std::memcpy(arrayBytes + *pos, str.data(), str.length());
-
+            skipByte(str.length());
         }
 auto toBytes() {
 

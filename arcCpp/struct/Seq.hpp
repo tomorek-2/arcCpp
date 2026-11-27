@@ -42,6 +42,7 @@ namespace arc::structures {
             if(items == nullptr) {
                 createArray(length + sizeData);
                if(length <= (totalSpace + sizeData)) {
+                   length = (sizeData > 5) ? static_cast<int>(sizeData) : 500;
                    createArray(length + sizeData + totalSpace);
                    std::memcpy(this->items + totalSpace, data, sizeData);
                    totalSpace += sizeData;
@@ -123,6 +124,7 @@ if(key >= length) return T{};
             items = nullptr;
         };
         Seq(Seq&& other) noexcept {
+
             items = other.items;
             freeSpace = other.freeSpace;
             freeSpaceI = other.freeSpaceI;
@@ -135,6 +137,25 @@ if(key >= length) return T{};
             other.freeSpaceI = 0;
             other.length = 0;
         };
+        Seq& operator=(Seq&& other) noexcept {
+            if (this != &other) {
+                delete[] items;
+                delete[] freeSpace;
+
+                items = other.items;
+                freeSpace = other.freeSpace;
+                freeSpaceI = other.freeSpaceI;
+                totalSpace = other.totalSpace;
+                length = other.length;
+
+                other.items = nullptr;
+                other.freeSpace = nullptr;
+                other.totalSpace = 0;
+                other.freeSpaceI = 0;
+                other.length = 0;
+            }
+            return *this;
+        }
         void clear() {
             if(items != nullptr) {
                 if constexpr(std::is_pointer_v<T>) {
