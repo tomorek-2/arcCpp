@@ -68,6 +68,7 @@ namespace arc::posix::net {
 #include "arcCpp/struct/Seq.hpp"
 #include "arcCpp/util/io/Writes.hpp"
 #include "arcCpp/Events.hpp"
+#include "arcCpp/Core.hpp"
 #include <poll.h>
 #include "atomic"
 namespace arc::net {
@@ -86,16 +87,42 @@ namespace arc::net {
         std::string targetIp =  "127.0.0.1";
         uint8_t buffer[4096];
         std::atomic<bool> isStub = false;
+        int id = 0;
         Client() {
 
 
         }
         void init() {
             socketNum = socket(AF_INET, SOCK_STREAM, 0);
-            if(socketNum == -1) {
+            if (socketNum == -1) {
                 throw std::runtime_error("Ошибка создания сокета");
                 return;
             }
+            std::thread thread([this]() {
+                pollfd pfd;
+                pfd.fd = socketNum;
+                pfd.events = POLLIN;
+                int offset = 0;
+               while (true) {
+                   int ret = ::poll(&pfd, 1, 200);
+
+                   if (ret > 0 && (pfd.revents & POLLIN)) {
+                       int recvsBytes = ::recv(socketNum, buffer + offset, sizeof(buffer), 0);
+                       if (recvsBytes > 0) {
+                           if(recvsBytes >= 4) {
+                               id = htonl(buffer[0] | buffer[1] | buffer[2] | buffer[3]);
+                           } else {
+                               offset += recvsBytes;
+                           }
+                           return;
+                       }
+                   }
+               }
+               initThread();
+            });
+            thread.detach();
+        }
+        void initThread() {
             std::thread thread([this](){
                 pollfd pfd;
                 pfd.fd = socketNum;
@@ -115,7 +142,10 @@ namespace arc::net {
                             } else {
                                 arc::Events::Event event{packetWWW.type, packetWWW.length};
                                 event.data = std::move(packetWWW.data); event.isEmpty = false;
-                                arc::Events::fire(std::to_string(packetWWW.type) + "Packet", event);
+                                arc::Core::addListener([event = std::move(event), type = packetWWW.type](){
+                                    arc::Events::fire(std::to_string(type) + "Packet", event);
+                                });
+
 
                             }
                         } else if(recvsBytes == 0 || recvsBytes == -1) {

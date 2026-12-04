@@ -53,18 +53,53 @@ net::Packet createWorldLoadedPacket() {
     return pkt;
 
 }
-int main() {
+static net::Client Client;
+static int idStream = 0; static int totalStream = 0;
+static uint8_t typeStream = 0; static bool isStreaming = false; static bool isEndStreaming = false;
+void addListenerForPackets() {
+    arc::Events::on([](arc::Events::Event www){
+       int id = 0; int offset = 0;
 
-    arc::util::Log::log("Клиент стартовал.");
-    ConnetPacket packetConnect;
-    arc::util::Log::log("Иницилизация пакета соединения");
-    packetConnect.init();
-    net::Client Client;
+        memcpy(&id, www.data.items + offset, 4); offset += 4;
+        if(!isStreaming) {
+            arc::Events::fire("WorldStreamEndPacket");
+        }
+        }, "1Packet");
+    arc::Events::on([](arc::Events::Event wwwq){
+        int idw = 0; int offset = 0;
+        memcpy(&idw, wwwq.data.items + offset, 4); offset += 4;
+        idw = htonl(idw);
+        if(idw == totalStream) {
+            isEndStreaming = true;
+        }
+    }, "2Packet");
+    arc::Events::on([](arc::Events::Event wwwq){
+        arc::Events::fire("ConnectionPacket", wwwq);
+    }, "3Packet");
+    arc::Events::on([](arc::Events::Event wwwq){
+
+    }, "WorldStreamEndPacket");
+}
+int main() {
+    arc::util::Log::log("Тестовый клиент запустился.");
+    ConnetPacket packet; packet.init();
+    addListenerForPackets();
     Client.targetIp = "127.0.0.1"; Client.targetPort = 6571;
     Client.init(); Client.connect();
-    char[100] tmpNuffer;
-    ::send(Client.socketNum, );
-    arc::util::Log::log("Объект Client успешно соединился с сервером.");
+    Client.send(
+            net::Packet{
+                    3,
+                    static_cast<uint16_t>(packet.writeInPacket->getOffset()),
+                    arc::structures::Seq<uint8_t>(packet.buffer, packet.writeInPacket->getOffset())
+            },
+            true
+    );
+    while(true) {
+        arc::Core::executeListener();
+
+        usleep(100);
+    }
+    /*arc::util::Log::log("Объект Client успешно соединился с сервером.");
     Client.send(net::Packet{3, static_cast<uint16_t>(packetConnect.writeInPacket->getOffset()), arc::structures::Seq<uint8_t>(&packetConnect.buffer, packetConnect.writeInPacket->getOffset())},
                 true);
     arc::util::Log::log("Этап отправки пакета, который означает завершение загрузку карты");
@@ -77,6 +112,6 @@ int main() {
 
     usleep(10000);
     arc::util::Log::log("Код завершился без ошибок, все дальнейшие ошибки будут из-за говнокода");
-    return 0;
+    return 0; */
 }
 

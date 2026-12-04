@@ -2,7 +2,7 @@ plugins {
     id 'base'
 }
 dependencies {
-
+    
 }
 
 tasks.register('compileApp', Exec) {

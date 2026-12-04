@@ -1,0 +1,5 @@
+/home/arccpp/arcCppAndLearnCpp/build/CMakeFiles/arcCpp_lib.dir
+/home/arccpp/arcCppAndLearnCpp/build/CMakeFiles/MindustryClient.dir
+/home/arccpp/arcCppAndLearnCpp/build/CMakeFiles/busy_server_arcnet_test.dir
+/home/arccpp/arcCppAndLearnCpp/build/CMakeFiles/edit_cache.dir
+/home/arccpp/arcCppAndLearnCpp/build/CMakeFiles/rebuild_cache.dir

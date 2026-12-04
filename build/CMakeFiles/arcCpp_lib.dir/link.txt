@@ -1,0 +1,2 @@
+/usr/bin/ar qc libarcCpp_lib.a CMakeFiles/arcCpp_lib.dir/arcCpp/Events.cpp.o CMakeFiles/arcCpp_lib.dir/arcCpp/audio/Soloud.cpp.o CMakeFiles/arcCpp_lib.dir/arcCpp/util/Log.cpp.o CMakeFiles/arcCpp_lib.dir/arcCpp/util/OS.cpp.o CMakeFiles/arcCpp_lib.dir/arcCpp/util/Threads.cpp.o
+/usr/bin/ranlib libarcCpp_lib.a

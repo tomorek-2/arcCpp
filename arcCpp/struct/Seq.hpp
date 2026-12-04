@@ -137,22 +137,17 @@ if(key >= length) return T{};
             other.freeSpaceI = 0;
             other.length = 0;
         };
-        Seq& operator=(Seq&& other) noexcept {
+        Seq& operator=(const Seq& other) noexcept {
             if (this != &other) {
+                if(items != nullptr) createArray(other.length + 1);
                 delete[] items;
                 delete[] freeSpace;
 
-                items = other.items;
-                freeSpace = other.freeSpace;
-                freeSpaceI = other.freeSpaceI;
-                totalSpace = other.totalSpace;
                 length = other.length;
-
-                other.items = nullptr;
-                other.freeSpace = nullptr;
-                other.totalSpace = 0;
-                other.freeSpaceI = 0;
-                other.length = 0;
+                std::memcpy(items, other.items, other.totalSpace);
+                std::memcpy(freeSpace, other.freeSpace, other.totalSpace);
+                totalSpace = other.totalSpace;
+                freeSpaceI = other.freeSpaceI;
             }
             return *this;
         }

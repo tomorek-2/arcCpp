@@ -14,6 +14,19 @@ namespace arc {
             int size = 0;
             arc::structures::Seq<uint8_t> data;
             bool isEmpty = true;
+            Event(const Event& other) {
+                type = other.type;
+                size = other.size;
+                data = other.data;
+                isEmpty = other.isEmpty;
+
+            }
+
+            Event() = default;
+            Event(u_int16_t type, int size) {
+                this->type = type;
+                this->size = size;
+            }
         };
       static  void on(const std::function<void()>& callbackF, std::string);
         static  void on(const std::function<void(const Event&)>& callbackF, std::string);
