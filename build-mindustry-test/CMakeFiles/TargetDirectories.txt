@@ -1,0 +1,6 @@
+/home/cododrek/arcCppAndLearnCpp/build-mindustry-test/CMakeFiles/arcCpp_lib.dir
+/home/cododrek/arcCppAndLearnCpp/build-mindustry-test/CMakeFiles/MindustryClient.dir
+/home/cododrek/arcCppAndLearnCpp/build-mindustry-test/CMakeFiles/busy_server_arcnet_test.dir
+/home/cododrek/arcCppAndLearnCpp/build-mindustry-test/CMakeFiles/mindustry_test_server.dir
+/home/cododrek/arcCppAndLearnCpp/build-mindustry-test/CMakeFiles/edit_cache.dir
+/home/cododrek/arcCppAndLearnCpp/build-mindustry-test/CMakeFiles/rebuild_cache.dir

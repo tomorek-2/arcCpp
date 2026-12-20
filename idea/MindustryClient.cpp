@@ -12,7 +12,7 @@ struct ConnetPacket {
     arc::util::io::Writes* writeInPacket;
   void init() {
       writeInPacket = new arc::util::io::Writes(buffer, 4096);
-      writeInPacket->ui8(2);
+      //writeInPacket->ui8(2);
       writeInPacket->i(htonl(160));
       writeInPacket->ui8(1);
       writeInPacket->i16(htons(8));
@@ -24,7 +24,11 @@ struct ConnetPacket {
       writeInPacket->i16(htons(2));
       writeInPacket->str("en");
       writeInPacket->ui8(1);
+      writeInPacket->i16(htons(16));
       writeInPacket->str("kaGRwxpQOnwAAAAAMFmeFA==");
+      writeInPacket->ui8(1);
+      writeInPacket->i16(htons(8));
+      writeInPacket->str("4b51OX5Bh9E=");
       //writeInPacket->str("����▒P:|0Y�");
       const char* uuidBytes = "▒P:|0Y";
       uint32_t crcVal = crc32(0L, reinterpret_cast<const Bytef*>(uuidBytes), sizeof("▒P:|0Y") - 1);
@@ -57,6 +61,16 @@ static net::Client Client;
 static int idStream = 0; static int totalStream = 0;
 static uint8_t typeStream = 0; static bool isStreaming = false; static bool isEndStreaming = false;
 void addListenerForPackets() {
+    arc::Events::on([](arc::Events::Event wwwq){
+        int idw = 0; int offset = 0;
+        memcpy(&idw, wwwq.data.items + offset, 4); offset += 4;
+        memcpy(&totalStream, wwwq.data.items + offset, 4); offset += 4;
+        memcpy(&typeStream, wwwq.data.items + offset, 1); offset += 1;
+        idw = htonl(idw);
+        totalStream = htonl(totalStream);
+        isStreaming = true;
+        isEndStreaming = false;
+   }, "0Packet");
     arc::Events::on([](arc::Events::Event www){
        int id = 0; int offset = 0;
 
@@ -64,7 +78,7 @@ void addListenerForPackets() {
         if(!isStreaming) {
             arc::Events::fire("WorldStreamEndPacket");
         }
-        }, "1Packet");
+        }, "2Packet");
     arc::Events::on([](arc::Events::Event wwwq){
         int idw = 0; int offset = 0;
         memcpy(&idw, wwwq.data.items + offset, 4); offset += 4;
@@ -72,14 +86,18 @@ void addListenerForPackets() {
         if(idw == totalStream) {
             isEndStreaming = true;
         }
-    }, "2Packet");
+    }, "1Packet");
     arc::Events::on([](arc::Events::Event wwwq){
         arc::Events::fire("ConnectionPacket", wwwq);
     }, "3Packet");
     arc::Events::on([](arc::Events::Event wwwq){
-
+        arc::Events::fire("0Packet", wwwq);
+    }, "ConnectionPacket");
+    arc::Events::on([](arc::Events::Event wwwq){
+         Client.send(net::Packet{31}, true);
     }, "WorldStreamEndPacket");
 }
+
 int main() {
     arc::util::Log::log("Тестовый клиент запустился.");
     ConnetPacket packet; packet.init();
@@ -89,11 +107,12 @@ int main() {
     Client.send(
             net::Packet{
                     3,
-                    static_cast<uint16_t>(packet.writeInPacket->getOffset()),
+                    93,
                     arc::structures::Seq<uint8_t>(packet.buffer, packet.writeInPacket->getOffset())
             },
             true
     );
+
     while(true) {
         arc::Core::executeListener();
 

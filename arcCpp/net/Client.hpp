@@ -82,18 +82,20 @@ namespace arc::net {
     class Client {
     public:
         int socketNum = 0;
+        int socketNumUdp = 0;
         int targetPort = 0;
         sockaddr_in targetAddr{};
         std::string targetIp =  "127.0.0.1";
         uint8_t buffer[4096];
         std::atomic<bool> isStub = false;
-        int id = 0;
+        int tcpid = 0; int udpid = 0;
         Client() {
 
 
         }
         void init() {
             socketNum = socket(AF_INET, SOCK_STREAM, 0);
+            socketNumUdp = socket(AF_INET, SOCK_DGRAM, 0);
             if (socketNum == -1) {
                 throw std::runtime_error("Ошибка создания сокета");
                 return;
@@ -109,18 +111,45 @@ namespace arc::net {
                    if (ret > 0 && (pfd.revents & POLLIN)) {
                        int recvsBytes = ::recv(socketNum, buffer + offset, sizeof(buffer), 0);
                        if (recvsBytes > 0) {
-                           if(recvsBytes >= 4) {
-                               id = htonl(buffer[0] | buffer[1] | buffer[2] | buffer[3]);
+                           if(recvsBytes >= 8) {
+                               tcpid =
+     (uint32_t(buffer[4]) << 24) |
+     (uint32_t(buffer[5]) << 16) |
+     (uint32_t(buffer[6]) << 8)  |
+      uint32_t(buffer[7]);
+                               uint8_t bufferTMP[6] = {0xFE, 0x03};
+                               arc::Core::writeInBufferInt32(bufferTMP, tcpid, 2);
+                               ::send(socketNumUdp, bufferTMP, 6, 0);
                            } else {
                                offset += recvsBytes;
                            }
-                           return;
+                           break;
+                       }
+                   }
+               }
+                pollfd pfdudp;
+                pfdudp.fd = socketNumUdp;
+                pfdudp.events = POLLIN;
+                int offset2 = 0;
+                while (true) {
+                   int ret2 = ::poll(&pfdudp, 1, 200);
+
+                   if (ret2 > 0 && (pfdudp.revents & POLLIN)) {
+                       int recvsBytes = ::recv(socketNumUdp, buffer + offset2, sizeof(buffer), 0);
+                       if (recvsBytes > 0) {
+                           if(recvsBytes >= 8) {
+                               udpid =  htonl((buffer[4] << 24) | (buffer[5] << 16) | (buffer[6] << 8) | buffer[7]);
+                           } else {
+                               offset2 += recvsBytes;
+                           }
+                           break;
                        }
                    }
                }
                initThread();
             });
             thread.detach();
+
         }
         void initThread() {
             std::thread thread([this](){
@@ -163,8 +192,9 @@ namespace arc::net {
 
             inet_pton(AF_INET, targetIp.c_str(), &targetAddr.sin_addr);
             int status = ::connect(socketNum, (struct sockaddr*)&targetAddr, sizeof(targetAddr));
+            int statusUdp = ::connect(socketNumUdp, (struct sockaddr*)&targetAddr, sizeof(targetAddr));
             if(status == -1) throw std::runtime_error("Ошибка подключения к серверу: " + std::to_string(errno));
-
+            if(statusUdp == -1) throw std::runtime_error("Ошибка подключения к серверу по Udp: " + std::to_string(errno));
         }
         void send(const Packet &packet, bool sendData) {
             char bufferStack[1024];
@@ -177,10 +207,10 @@ namespace arc::net {
                 //if((packet.length & 0x80) != 0) {
                   //  memcpy(ptrBuffer + size, htons(&packet->length2), sizeof(packet.length2)); size += sizeof(packet.length2);
                 //}
-
+                auto netTotalSpace = htons(packet.data.totalSpace);
                 memcpy(ptrBuffer + size, &packet.type, sizeof(packet.type)); size += sizeof(packet.type);
-
-
+                memcpy(ptrBuffer + size, &netTotalSpace, sizeof(netTotalSpace)); size += sizeof(netTotalSpace);
+                memset(ptrBuffer + size, 0, 1); size += 1;
                         memcpy(ptrBuffer + size, packet.data.items, packet.data.totalSpace);
                         size += packet.data.totalSpace;
 
@@ -205,7 +235,7 @@ namespace arc::net {
             uint16_t type = 0;
             uint16_t length = 0;
             type = (uint16_t)(ptrBuffer[2]);
-            memcpy(&type, ptrBuffer, 2);
+            memcpy(&length, ptrBuffer, 2);
              length = ntohs(type);
             Packet packet{(uint8_t)type};
              packet.length = length;

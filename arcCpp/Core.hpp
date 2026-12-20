@@ -25,4 +25,10 @@ namespace arc::Core {
         }
         listenerMutex.unlock();
     }
+    static void writeInBufferInt32(uint8_t* buffer, int32_t value, int offset) {
+        buffer[offset] = static_cast<uint8_t>((value >> 24) & 0xFF);
+        buffer[offset + 1] = static_cast<uint8_t>((value >> 16) & 0xFF);
+        buffer[offset + 2] = static_cast<uint8_t>((value >> 8) & 0xFF);
+        buffer[offset + 3] = static_cast<uint8_t>(value & 0xFF);
+    }
 }
